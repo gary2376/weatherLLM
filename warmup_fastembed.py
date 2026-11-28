@@ -5,6 +5,7 @@ import sys
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(PROJECT_ROOT / "src"))  # collector 套件
 sys.path.insert(0, str(PROJECT_ROOT / "src" / "code"))
 
 from collector.embedding_fn import get_embedding_function  # noqa: E402

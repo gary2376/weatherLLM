@@ -13,8 +13,9 @@ import streamlit as st
 from langgraph.checkpoint.memory import MemorySaver
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+SRC_DIR = PROJECT_ROOT / "src"  # collector 是 src/ 底下的套件
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 from collector.db import DB_PATH  # noqa: E402
 
