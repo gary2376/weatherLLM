@@ -41,6 +41,11 @@ weather_json/
 # logs
 *.log
 
+# Local files and generated caches
+/local/
+.pytest_cache/
+.ragas_cache/
+
 # byte-compiled / build
 build/
 dist/
