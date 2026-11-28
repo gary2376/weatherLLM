@@ -7,7 +7,7 @@ shapely/pyshp 處理幾何，我們手上已經有全台上萬筆帶座標的景
 景點/住宿/餐飲資料的偏遠鄉鎮不會有中心點，查不到時交給呼叫端 fallback 到
 縣市層級平均（在 system.py 做，不在這裡）。
 
-用法：python3 collector/derive_district_coords.py
+用法：python3 src/collector/derive_district_coords.py
 """
 from db import get_conn
 

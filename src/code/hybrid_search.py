@@ -1,8 +1,8 @@
 """BM25 Top-50 + Chroma向量 Top-50 → RRF融合排名，回傳doc id清單（未rerank，
 rerank在 rag.py 做）。
 
-BM25/embedding兩邊索引和斷詞規則都跟 collector/build_embeddings.py 共用同一份
-實作（下面sys.path那行就是為了直接import collector/裡現成的 bm25_util.py、
+BM25/embedding兩邊索引和斷詞規則都跟 src/collector/build_embeddings.py 共用同一份
+實作（下面sys.path那行就是為了直接import src/collector/裡現成的 bm25_util.py、
 embedding_fn.py，不重寫一份）——建索引跟查詢用不同斷詞/模型的話，詞頻表/向量
 空間對不上，分數就沒有意義。
 
@@ -21,17 +21,17 @@ import chromadb
 COLLECTOR_DIR = Path(__file__).resolve().parents[1] / "collector"
 sys.path.insert(0, str(COLLECTOR_DIR))
 
-import bm25_util  # noqa: E402  （collector/裡的現成模組，見上方說明）
+import bm25_util  # noqa: E402  （src/collector/裡的現成模組，見上方說明）
 from embedding_fn import get_embedding_function  # noqa: E402
 # ponytail: 只為了拿CITY_ZH這個常數就import整支fetch_transit.py，會連帶執行它
-# 頂層的load_dotenv()等初始化；且collector/沒package化，若之後有地方改用
+# 頂層的load_dotenv()等初始化；且 src/collector/ 沒package化，若之後有地方改用
 # `collector.bm25_util`這種正式import，會跟這裡sys.path插入的bm25_util產生
-# 兩份獨立singleton cache(Codex複核抓到)。upgrade path：collector/加__init__.py
+# 兩份獨立singleton cache(Codex複核抓到)。upgrade path：src/collector/加__init__.py
 # package化、CITY_ZH搬進無副作用的常數模組。單人demo專案風險低，先不動已測過的
-# collector/。
+# src/collector/。
 from fetch_transit import CITY_ZH  # noqa: E402  （22個官方縣市中文名，重用不重打）
 
-CHROMA_PATH = Path(__file__).resolve().parents[1] / "Data" / "chroma"
+CHROMA_PATH = Path(__file__).resolve().parents[2] / "Data" / "chroma"
 COLLECTION_NAME = "travel"
 TOP_K_EACH = 50
 RRF_K = 60  # RRF標準常數，不特別調

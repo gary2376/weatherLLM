@@ -1,6 +1,6 @@
 """抓交通部觀光署「觀光資訊資料庫」全台景點/旅館民宿資料，寫入 Data/travel.db。
 資料源：data.gov.tw 資料集 7777（景點）/7780（旅館民宿），免key免登入，每日更新。
-用法：python3 collector/fetch_tourism.py
+用法：python3 src/collector/fetch_tourism.py
 """
 import io
 import json

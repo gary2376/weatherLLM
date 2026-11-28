@@ -1,5 +1,5 @@
 """共用的本地免費 embedding function：包裝 fastembed 的 BAAI/bge-small-zh-v1.5，
-供 collector/build_embeddings.py（建索引）和 code/rag.py（查詢）共用同一份實作——
+供 src/collector/build_embeddings.py（建索引）和 src/code/rag.py（查詢）共用同一份實作——
 兩邊要用同一個模型算出來的向量才能互相比對，寫兩份容易出現模型/參數不一致的坑。
 
 不用 OpenAI embedding API：使用者在網頁上打字查詢時，每次查詢都要重新算一次
@@ -18,7 +18,7 @@ MODEL_NAME = "BAAI/bge-small-zh-v1.5"
 # 2026-10-03發現：temp目錄裡的模型快取被清掉後，下次呼叫會卡在向HuggingFace Hub重新
 # 抓檔案(~90MB)，網路一不穩就整個卡住——跟「本地免費模型、不依賴外部」的設計初衷相違背。
 # 改成專案內的固定路徑，模型只會真的下載一次，之後永久離線可用。
-CACHE_DIR = Path(__file__).resolve().parents[1] / "Data" / "fastembed_cache"
+CACHE_DIR = Path(__file__).resolve().parents[2] / "Data" / "fastembed_cache"
 
 _model = None
 

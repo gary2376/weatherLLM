@@ -1,7 +1,7 @@
 """幫每筆住宿算「同城市內最近的一個景點」，寫進 lodging_nearest_attraction。
 補 Phase 0 schema 那個 `distance_to_nearest_attraction`——之前誤把這個跟 attraction_transit
 （景點/住宿到最近交通站）搞混，那張表算的是完全不同的東西，這裡才是真的「住宿到最近景點」。
-用法：python3 collector/link_lodging_attraction.py
+用法：python3 src/collector/link_lodging_attraction.py
 """
 import math
 from collections import defaultdict

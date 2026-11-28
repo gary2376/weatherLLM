@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[1] / "Data" / "travel.db"
+DB_PATH = Path(__file__).resolve().parents[2] / "Data" / "travel.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS attractions (

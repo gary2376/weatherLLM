@@ -1,7 +1,7 @@
 """離線建索引：把 attractions 全部、lodgings 篩過的、restaurants 篩過的
 description 塞進 Chroma persistent collection（Data/chroma/，語意檢索用）跟
 BM25 lexical 索引（Data/bm25_index.pkl，關鍵字檢索用，見 bm25_util.py）——兩份
-索引用同一份 docs 建，供 code/rag.py（純語意）、code/hybrid_search.py（BM25+語意
+索引用同一份 docs 建，供 src/code/rag.py（純語意）、src/code/hybrid_search.py（BM25+語意
 RRF融合）查詢。
 
 不 embed 樣板句/空描述——垃圾進垃圾出。住宿description抽查發現雙峰分布：
@@ -9,9 +9,9 @@ RRF融合）查詢。
 乾淨的斷層，取這個門檻篩掉樣板句。
 
 embedding 用本地免費模型（見 embedding_fn.py 的 bge-small-zh-v1.5），不打 OpenAI
-API，因為 code/rag.py 之後要即時 embed 使用者輸入，用付費 API 訪客越多越花錢。
+API，因為 src/code/rag.py 之後要即時 embed 使用者輸入，用付費 API 訪客越多越花錢。
 
-用法：python3 collector/build_embeddings.py（跑一次全量重建，不做增量 diff——
+用法：python3 src/collector/build_embeddings.py（跑一次全量重建，不做增量 diff——
 資料量小，重跑成本比維護 diff 邏輯低）
 """
 from pathlib import Path
@@ -22,7 +22,7 @@ from db import get_conn
 from embedding_fn import get_embedding_function
 import bm25_util
 
-CHROMA_PATH = Path(__file__).resolve().parents[1] / "Data" / "chroma"
+CHROMA_PATH = Path(__file__).resolve().parents[2] / "Data" / "chroma"
 COLLECTION_NAME = "travel"
 BATCH_SIZE = 100
 LODGING_MIN_DESC_LEN = 20

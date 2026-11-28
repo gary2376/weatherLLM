@@ -52,7 +52,7 @@ def _get_doc_lookup() -> Dict[str, Document]:
                     raise RuntimeError(
                         f"bm25索引裡ids/texts/metadatas長度不一致"
                         f"(len={len(ids)}/{len(texts)}/{len(metadatas)})，"
-                        "索引檔可能壞掉，重跑collector/build_embeddings.py"
+                        "索引檔可能壞掉，重跑src/collector/build_embeddings.py"
                     )
                 lookup: Dict[str, Document] = {}
                 for doc_id, text, metadata in zip(ids, texts, metadatas):
@@ -79,7 +79,7 @@ def query(user_query: str, top_k: int = TOP_K_FINAL) -> List[Document]:
         # 索引不同步的訊號，不是「剛好沒結果」，靜默回傳[]會誤導agent(Codex複核抓到)。
         raise RuntimeError(
             f"hybrid_search回傳{len(candidate_ids)}筆候選id，但doc lookup一筆都對不到，"
-            "Chroma/BM25索引可能不同步，重跑collector/build_embeddings.py"
+            "Chroma/BM25索引可能不同步，重跑src/collector/build_embeddings.py"
         )
     if not candidates:
         return []

@@ -10,7 +10,7 @@ docs)依city分層抽樣(每個縣市最多PER_CITY筆，涵蓋全部22縣市，
 結構簡單、已有metadata的短文件語料來說偏重，這裡直接寫針對性的簡化版，效果一樣
 (自動生成問題+已知ground truth)但可控、好debug。
 
-用法：python3 code/rag_quality/build_eval_set.py
+用法：python3 src/code/rag_quality/build_eval_set.py
 """
 import hashlib
 import json

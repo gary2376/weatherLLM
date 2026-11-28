@@ -3,7 +3,7 @@
 沿用v1 eval_set.json已抽樣好的66筆文件，只重新生成問題。問題必須包含足以鎖定
 單一文件的獨特細節，但不能直接出現店家／景點／住宿全名，避免退化成字串比對。
 
-用法：python3 code/rag_quality/build_eval_set_v2.py
+用法：python3 src/code/rag_quality/build_eval_set_v2.py
 """
 import hashlib
 import json

@@ -37,12 +37,12 @@
 ```
 【離線：建立資料，只在更新資料時手動跑（或直接下載預先建好的資料包）】
   觀光署資料集(7777/7780/7779) ─┐
-  TDX公車/YouBike/停車場(選用) ─┼─> collector/fetch_*.py ─> Data/travel.db (SQLite)
+  TDX公車/YouBike/停車場(選用) ─┼─> src/collector/fetch_*.py ─> Data/travel.db (SQLite)
                                  │         └─> link_*.py、derive_district_coords.py(衍生欄位/關聯表)
-                                 └─> collector/build_embeddings.py ─> Data/chroma/ + Data/bm25_index.pkl
+                                 └─> src/collector/build_embeddings.py ─> Data/chroma/ + Data/bm25_index.pkl
 
 【線上：每次提問】
-  使用者 ─> Streamlit(code/app.py) ─> WeatherAgent(code/agent.py, ReAct, gpt-4o-mini)
+  使用者 ─> Streamlit(src/code/app.py) ─> WeatherAgent(src/code/agent.py, ReAct, gpt-4o-mini)
               ├─ 旅遊問題 ─> search_travel_info ─> rag.py ─> hybrid_search.py(BM25+向量+RRF) ─> reranker_fn.py ─> Top-5
               ├─ 天氣問題 ─> mcp_tools.py ─> cwa-mcp-server(子程序，stdio) ─> 中央氣象署API (含45分鐘TTL快取)
               └─ 防線：recursion_limit=10、單thread累計成本上限US$0.08、RAG失敗硬覆寫、prompt injection防護
@@ -53,9 +53,9 @@
 
 | 路徑 | 內容 |
 |---|---|
-| `code/` | 線上執行的程式：`app.py`（UI）、`agent.py`、`mcp_tools.py`、`rag.py`、`hybrid_search.py`、`reranker_fn.py`，以及 pytest 測試與 smoke test |
-| `code/rag_quality/` | RAG 評估集建立與執行（ragas） |
-| `collector/` | 離線資料收集與索引建置腳本 |
+| `src/code/` | 線上執行的程式：`app.py`（UI）、`agent.py`、`mcp_tools.py`、`rag.py`、`hybrid_search.py`、`reranker_fn.py`，以及 pytest 測試與 smoke test |
+| `src/code/rag_quality/` | RAG 評估集建立與執行（ragas） |
+| `src/collector/` | 離線資料收集與索引建置腳本 |
 | `Data/` | 產出的資料（SQLite、Chroma、BM25、模型快取）。產出物不進 git，可下載 Release 的資料包或自己跑 collector 重建 |
 | `Dockerfile`、`docker-compose.yml`、`warmup_fastembed.py`、`.dockerignore` | 容器化 |
 | `.github/workflows/` | `ci.yml`、`cd.yml` |
@@ -66,7 +66,7 @@
 |---|---|---|---|
 | `CWA_API_KEY` | 操作者（免費申請，選填） | 傳給 `cwa-mcp-server` 查天氣；使用者在側邊欄填了自己的金鑰時，優先用使用者的 | 沒有時只提供旅遊問答，天氣查詢會說明無法使用 |
 | `OPENAI_API_KEY` | 網頁使用者在側邊欄自己貼 | LLM 呼叫（`gpt-4o-mini`） | 網頁不讓 agent 執行。命令列的 smoke test 與 eval 才從環境變數讀 |
-| `TDX_CLIENT_ID`、`TDX_CLIENT_SECRET` | 操作者（免費會員） | 只有 `collector/fetch_transit.py` 用 | 不跑交通資料收集就不需要 |
+| `TDX_CLIENT_ID`、`TDX_CLIENT_SECRET` | 操作者（免費會員） | 只有 `src/collector/fetch_transit.py` 用 | 不跑交通資料收集就不需要 |
 | `WEATHERLLM_RERANK` | 選用 | 設為 `0` 時略過重排序模型（輕量模式），記憶體從約 3.7GB 降到約 0.8GB | 預設啟用重排序 |
 | `WEATHERLLM_DATA_URL`、`WEATHERLLM_DATA_SHA256` | 選用 | 自訂資料包的下載網址與對應的 SHA-256（64 位十六進位，兩者要一起設） | 預設用本 repo 的 Release |
 | `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_HOST` | 操作者（選用） | 可觀測性 trace | 沒設定就不送 trace，不影響功能 |
@@ -87,31 +87,31 @@ pip install -r requirements.txt
 cp .env.example .env      # 然後編輯 .env 填入 CWA_API_KEY 等
 
 # 3. 取得資料（Data/ 裡的資料庫與索引不在版控裡）。最快的方式：下載預先建好的資料包（約 90MB，已驗證校驗碼）
-python3 code/bootstrap_data.py
+python3 src/code/bootstrap_data.py
 #    或自己從來源重新建立（順序有依賴）：
-python3 collector/fetch_tourism.py              # 景點/住宿/餐飲 -> Data/travel.db（免key，每日更新）
-python3 collector/derive_district_coords.py     # 行政區中心點（依賴上一步的資料）
-python3 collector/build_embeddings.py           # 全量重建 Chroma + BM25 索引（會下載本地模型，需幾分鐘）
+python3 src/collector/fetch_tourism.py              # 景點/住宿/餐飲 -> Data/travel.db（免key，每日更新）
+python3 src/collector/derive_district_coords.py     # 行政區中心點（依賴上一步的資料）
+python3 src/collector/build_embeddings.py           # 全量重建 Chroma + BM25 索引（會下載本地模型，需幾分鐘）
 
 # 選用（目前UI/RAG用不到，是資料層保留的內容）：交通站與關聯表
-python3 collector/fetch_transit.py              # 需要 TDX_CLIENT_ID/SECRET；內建每13秒節流，耗時長
-python3 collector/link_transit.py               # 注意：會刪除沒被任何景點/住宿引用的交通站
-python3 collector/link_lodging_attraction.py
+python3 src/collector/fetch_transit.py              # 需要 TDX_CLIENT_ID/SECRET；內建每13秒節流，耗時長
+python3 src/collector/link_transit.py               # 注意：會刪除沒被任何景點/住宿引用的交通站
+python3 src/collector/link_lodging_attraction.py
 
 # 4. 驗證資料與檢索
-python3 code/smoke_test_rag.py                  # 22縣市 + 邊界案例；失敗時 exit code 非0
+python3 src/code/smoke_test_rag.py                  # 22縣市 + 邊界案例；失敗時 exit code 非0
 
 # 5. 啟動介面
-streamlit run code/app.py                       # 開 http://localhost:8501，在側邊欄貼自己的 OpenAI key
+streamlit run src/code/app.py                       # 開 http://localhost:8501，在側邊欄貼自己的 OpenAI key
 ```
 
 ## 測試
 
 ```bash
-(cd code && pytest -q)         # 全部 mock，不打真實 API、不需金鑰與 Data/
-python3 code/smoke_test_agent.py   # 真實 OpenAI + CWA（會花錢）：多輪對話、多需求、guardrail、天氣工具
-python3 code/smoke_test_rag.py     # 需要建好的 Data/（見上）
-python3 code/rag_quality/run_eval.py --eval-set eval_set_v2.json   # RAG 評估（ragas，會呼叫 OpenAI）
+(cd src/code && pytest -q)         # 全部 mock，不打真實 API、不需金鑰與 Data/
+python3 src/code/smoke_test_agent.py   # 真實 OpenAI + CWA（會花錢）：多輪對話、多需求、guardrail、天氣工具
+python3 src/code/smoke_test_rag.py     # 需要建好的 Data/（見上）
+python3 src/code/rag_quality/run_eval.py --eval-set eval_set_v2.json   # RAG 評估（ragas，會呼叫 OpenAI）
 ```
 
 CI 只跑 `pytest -q` 與 Docker image build；smoke test 與 RAG eval 需要真實金鑰或本機資料，不在 CI 裡。
@@ -129,7 +129,7 @@ docker compose pull             # 或拉 CD 推到 GHCR 的 image（ghcr.io/gary
 
 app 啟動時若找不到 `Data/`，會自動從本 repo 的 Release 下載資料包，所以不需要把資料放進 repo。
 
-1. 到 [share.streamlit.io](https://share.streamlit.io) 用 GitHub 登入，選 **Create app**，指定本 repo、分支 `master`、主檔案 `code/app.py`。
+1. 到 [share.streamlit.io](https://share.streamlit.io) 用 GitHub 登入，選 **Create app**，指定本 repo、分支 `master`、主檔案 `src/code/app.py`。
 2. **Advanced settings**：Python 版本選 **3.11**；在 **Secrets** 填入
 
    ```toml

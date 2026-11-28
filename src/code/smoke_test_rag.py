@@ -8,7 +8,7 @@
 3) 邊界case：cache一致性/確實命中、clear_cache()、空查詢、資料最稀疏的連江縣、
    一次講兩個縣市。
 
-跑法：python3 code/smoke_test_rag.py
+跑法：python3 src/code/smoke_test_rag.py
 """
 import sys
 

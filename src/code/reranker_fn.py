@@ -1,5 +1,5 @@
 """共用reranker：fastembed內建TextCrossEncoder包BAAI/bge-reranker-base，
-跟collector/embedding_fn.py選本地免費模型同一個理由——查詢時即時rerank，
+跟src/collector/embedding_fn.py選本地免費模型同一個理由——查詢時即時rerank，
 若打付費API，訪客越多越花錢；純CPU跑，模型只需下載一次。
 """
 from pathlib import Path
@@ -9,9 +9,9 @@ from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 MODEL_NAME = "BAAI/bge-reranker-base"
 
-# ponytail: 跟collector/embedding_fn.py同一個理由——cache_dir預設落在系統temp目錄，
+# ponytail: 跟src/collector/embedding_fn.py同一個理由——cache_dir預設落在系統temp目錄，
 # 2026-10-03發現temp快取被清掉會卡在重新向HuggingFace Hub抓檔案，改成專案內固定路徑。
-CACHE_DIR = Path(__file__).resolve().parents[1] / "Data" / "fastembed_cache"
+CACHE_DIR = Path(__file__).resolve().parents[2] / "Data" / "fastembed_cache"
 
 _model = None
 

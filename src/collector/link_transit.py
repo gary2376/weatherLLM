@@ -1,7 +1,7 @@
 """幫每個景點/住宿算「同城市內、各類型(bus/bike/parking)最近的一個站」，寫進 attraction_transit，
 超過 CUTOFF_M（預設1500公尺）不算有效關聯。跑完後把沒被任何景點/住宿引用到的 transit_stations
 刪掉，讓最終 DB 只留有用的站，不留全台十幾萬筆不相關站牌。
-用法：python3 collector/link_transit.py
+用法：python3 src/collector/link_transit.py
 """
 import math
 from collections import defaultdict

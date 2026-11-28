@@ -1,12 +1,12 @@
-"""跑`eval_set.json`：對每筆問題真的呼叫`code/rag.py::query()`做檢索，用
+"""跑`eval_set.json`：對每筆問題真的呼叫`src/code/rag.py::query()`做檢索，用
 gpt-4o-mini基於檢索到的context生成一個簡短回答(這是eval專用的簡易生成，不是
 完整agent)，最後用ragas的Faithfulness/ContextRecall/AnswerRelevancy三個指標
 打分。
 
 全程用`DiskCacheBackend`快取LLM呼叫——同一份eval_set沒改的話，重跑不用再花錢。
 
-用法：python3 code/rag_quality/run_eval.py [輸出檔名，預設帶時間戳]
-      python3 code/rag_quality/run_eval.py --eval-set eval_set_v2.json [輸出檔名]
+用法：python3 src/code/rag_quality/run_eval.py [輸出檔名，預設帶時間戳]
+      python3 src/code/rag_quality/run_eval.py --eval-set eval_set_v2.json [輸出檔名]
 """
 import argparse
 import hashlib
@@ -71,7 +71,7 @@ def parse_args():
     parser.add_argument(
         "--eval-set",
         default=DEFAULT_EVAL_SET,
-        help="Eval set路徑；相對路徑以code/rag_quality為基準",
+        help="Eval set路徑；相對路徑以src/code/rag_quality為基準",
     )
     parser.add_argument("output", nargs="?", help="輸出檔名；預設使用當日日期")
     return parser.parse_args()

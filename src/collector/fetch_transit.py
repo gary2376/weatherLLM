@@ -1,7 +1,7 @@
 """抓 TDX 全台公車站牌/YouBike站點/路外停車場靜態資料，寫入 Data/travel.db。
 需要 .env 裡的 TDX_CLIENT_ID / TDX_CLIENT_SECRET（免費會員即可，這三個 API 不吃虛擬點數，
 受 5次/分/金鑰 頻率限制，本腳本已內建節流）。
-用法：python3 collector/fetch_transit.py
+用法：python3 src/collector/fetch_transit.py
 """
 import os
 import time

@@ -7,7 +7,7 @@
 ## 1. 觀光資料（`attractions`／`lodgings`／`restaurants`表）
 
 - **來源機關**：交通部觀光署「觀光資訊資料庫」（觀光資料標準 V2.1）
-- **抓取方式**：`collector/fetch_tourism.py`，`media.taiwan.net.tw`公開ZIP，免key免登入
+- **抓取方式**：`src/collector/fetch_tourism.py`，`media.taiwan.net.tw`公開ZIP，免key免登入
 - **授權條款**：[政府資料開放授權條款－第1版](https://data.gov.tw/license)
 - **授予的權利**：對開放資料及其衍生物，不限目的／時間／地域，非專屬、不可撤回、免授權金，可重製、散布、公開傳輸、編輯、改作（含商業用途）
 - **義務（顯名聲明，第3.2條）**：利用時必須明確標示以下三項——(1) 原資料提供機關名稱與年份、(2) 資料依政府資料開放授權條款釋出的聲明、(3) 授權條款全文連結
@@ -18,7 +18,7 @@
 ## 2. 交通站點資料（`transit_stations`表）
 
 - **來源機關**：交通部「TDX運輸資料流通服務平臺」（公車站牌／YouBike站點／路外停車場）
-- **抓取方式**：`collector/fetch_transit.py`，需要`TDX_CLIENT_ID`/`TDX_CLIENT_SECRET`（免費會員即可申請，非匿名存取）
+- **抓取方式**：`src/collector/fetch_transit.py`，需要`TDX_CLIENT_ID`/`TDX_CLIENT_SECRET`（免費會員即可申請，非匿名存取）
 - **授權條款**：同樣是[政府資料開放授權條款－第1版](https://data.gov.tw/license)（TDX平臺本身依循國發會這份條款）
 - **額外要求（TDX平臺自己加的，不是政府資料開放授權條款本身要求的）**：使用TDX資料的應用服務，除了上面的顯名聲明外，還要「揭露顯名聲明：資料介接『交通部TDX平臺』並加入平臺標章」——這是TDX平臺對API使用者的附加規定
 - **API存取限制**（服務條款，不是資料授權）：非會員50次/日，會員依方案級別；每個來源IP每秒最多50次呼叫——`fetch_transit.py`只在離線資料收集時執行（`THROTTLE_SECONDS=13`已內建節流），不在Streamlit執行期路徑上，不會因為訪客流量觸發這個限制
@@ -27,11 +27,11 @@
 
 ## 預先建好的資料包（GitHub Release `data-v1`）
 
-為了讓新環境（例如 Streamlit Community Cloud）不必重跑 collector，本 repo 的 Release 提供預先建好的資料包（`travel.db`、`bm25_index.pkl`、`chroma/`，約 90MB），內容全部來自上面第 1、2 項的政府開放資料與由它們計算出的衍生資料（行政區中心點、關聯表、向量索引），依同一份「政府資料開放授權條款－第1版」散布，並需保留上面的顯名聲明。程式碼不內含這些資料；`code/bootstrap_data.py` 會在需要時下載並比對 SHA-256。
+為了讓新環境（例如 Streamlit Community Cloud）不必重跑 collector，本 repo 的 Release 提供預先建好的資料包（`travel.db`、`bm25_index.pkl`、`chroma/`，約 90MB），內容全部來自上面第 1、2 項的政府開放資料與由它們計算出的衍生資料（行政區中心點、關聯表、向量索引），依同一份「政府資料開放授權條款－第1版」散布，並需保留上面的顯名聲明。程式碼不內含這些資料；`src/code/bootstrap_data.py` 會在需要時下載並比對 SHA-256。
 
 ## 3. 行政區座標（`district_coords`表）
 
-- **性質**：不是外部資料，是`collector/derive_district_coords.py`從上面兩類資料（景點/住宿/餐廳的座標）平均計算出來的**衍生資料**
+- **性質**：不是外部資料，是`src/collector/derive_district_coords.py`從上面兩類資料（景點/住宿/餐廳的座標）平均計算出來的**衍生資料**
 - **授權**：衍生自政府資料開放授權條款釋出的原始資料，政府資料開放授權條款第2.1條明確允許「改作」，這個衍生計算屬於允許範圍，沿用同一份顯名聲明即可，不需要另外處理
 
 ## 4. 天氣資料（中央氣象署，經`cwa-mcp-server`取得）

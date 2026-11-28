@@ -1,7 +1,7 @@
 """Agent層多輪對話+guardrail驗收腳本。不是pytest單元測試，累積失敗項目、用
 sys.exit(1)回報，避免像早期RAG smoke test犯過的「印✗但exit code還是0」問題。
 
-跑法：python3 code/smoke_test_agent.py
+跑法：python3 src/code/smoke_test_agent.py
 """
 import asyncio
 import sys
@@ -55,7 +55,7 @@ async def run_multi_need_test() -> list:
     hit = any(kw in reply for kw in CONTEXT_KEYWORDS)
     if not hit:
         failures.append(f"多需求query回答沒有出現{CONTEXT_KEYWORDS}任一關鍵字：{reply[:100]}")
-    # 資料庫裡真實存在的record關鍵字(見code/rag_quality/eval_set.json同批語料)，
+    # 資料庫裡真實存在的record關鍵字(見src/code/rag_quality/eval_set.json同批語料)，
     # 用來粗略檢查答案是不是真的查到資料庫內容，不是LLM自己編的——不是嚴謹檢查，
     # 但比完全不檢查好。
     grounded = any(kw in reply for kw in ["民宿", "餐廳", "飯店", "酒店"])

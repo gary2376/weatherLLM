@@ -32,7 +32,7 @@ try:  # 檔案 lock 只在 POSIX 可用；沒有時退回行程內 lock
 except ImportError:  # pragma: no cover
     fcntl = None
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "Data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "Data"
 
 DATA_URL = os.getenv(
     "WEATHERLLM_DATA_URL",

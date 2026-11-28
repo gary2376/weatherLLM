@@ -20,7 +20,7 @@ jobs:
           cache: "pip"
       - run: pip install -r requirements.txt
       - run: pytest -q
-        working-directory: code
+        working-directory: src/code
 
   docker-build:
     runs-on: ubuntu-latest
