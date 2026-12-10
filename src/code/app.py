@@ -1,6 +1,7 @@
 """Streamlit Web UI for the weather-aware Taiwan travel agent."""
 
 import asyncio
+import html
 import os
 import sqlite3
 import sys
@@ -332,6 +333,7 @@ def load_map_data() -> dict[str, pd.DataFrame]:
                 """,
                 conn,
             ).fillna({"city": "", "district": ""})
+            _escape_for_tooltip(datasets[label])
     return datasets
 
 
@@ -358,10 +360,18 @@ def load_highlighted_points(doc_ids: tuple[str, ...]) -> pd.DataFrame:
             ).fetchone()
             if row:
                 rows.append((*row, label, doc_id))
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         rows,
         columns=["name", "city", "district", "latitude", "longitude", "type_label", "doc_id"],
     ).fillna({"city": "", "district": ""})
+    _escape_for_tooltip(frame)
+    return frame
+
+
+def _escape_for_tooltip(frame: pd.DataFrame) -> None:
+    """地圖提示框用 HTML 樣板，資料庫文字要先跳脫。"""
+    for column in ("name", "city", "district"):
+        frame[column] = frame[column].map(lambda v: html.escape(v) if isinstance(v, str) else v)
 
 
 def theme_palette() -> dict[str, str]:
@@ -434,7 +444,9 @@ def render_chat_tab(api_key: str, key_is_valid: bool) -> None:
             )
         for message in st.session_state.messages:
             with st.chat_message(message["role"]):
-                st.markdown(message["content"])
+                # 使用者原文不當 Markdown 渲染(避免貼上的圖片／連結語法生效)。
+                render = st.text if message["role"] == "user" else st.markdown
+                render(message["content"])
 
     user_text = st.chat_input(
         "例如：南投日月潭有什麼景點？",
@@ -447,7 +459,7 @@ def render_chat_tab(api_key: str, key_is_valid: bool) -> None:
     st.session_state.messages.append({"role": "user", "content": user_text})
     with messages_box:
         with st.chat_message("user"):
-            st.markdown(user_text)
+            st.text(user_text)
 
         with st.chat_message("assistant"):
             with st.spinner("正在查詢旅遊與天氣資料…"):

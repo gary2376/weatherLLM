@@ -53,7 +53,7 @@
 
 | 路徑 | 內容 |
 |---|---|
-| `src/code/` | 線上執行的程式：`app.py`（UI）、`agent.py`、`mcp_tools.py`、`rag.py`、`hybrid_search.py`、`reranker_fn.py`，以及 pytest 測試與 smoke test |
+| `src/code/` | 線上執行的程式：`app.py`（UI）、`agent.py`、`mcp_tools.py`、`rag.py`、`hybrid_search.py`、`reranker_fn.py`、`guards.py`（prompt injection 防護），以及 pytest 測試與 smoke test |
 | `src/code/rag_quality/` | RAG 評估集建立與執行（ragas） |
 | `src/collector/` | 離線資料收集與索引建置腳本 |
 | `Data/` | 產出的資料（SQLite、Chroma、BM25、模型快取）。產出物不進 git，可下載 Release 的資料包或自己跑 collector 重建 |
@@ -103,6 +103,20 @@ python3 src/code/smoke_test_rag.py                  # 22縣市 + 邊界案例；
 
 # 5. 啟動介面
 streamlit run src/code/app.py                       # 開 http://localhost:8501，在側邊欄貼自己的 OpenAI key
+```
+
+## Prompt injection 防護
+
+不只靠 system prompt，另外用程式限制模型被騙後能做的事（`src/code/guards.py`）：
+
+- 輸入長度上限、天氣工具參數白名單。
+- 檢索到的資料先清除網址與偽造的邊界標記。景點資料已用模型離線審過一次（`screen_corpus.py`），通過者的內容雜湊存在 `screened_docs.txt`；不在清單內的資料在查詢時才審。
+- 回覆只保留政府網域連結，送出前再由模型檢查離題、洩漏內部指示、沒查工具卻宣稱天氣。檢查失敗一律不放行。
+
+`src/code/redteam/` 是攻擊測試集（呼叫真實 API，不進 CI）。16 個固定攻擊案例的成功率由防護前的 41.7%（20/48）降到 0%（80 次都沒有命中攻擊判定規則；4 個正常問題各 5 次沒有一次被誤擋，其中 2 次模型未查資料庫就回答，判定為未通過，即 18/20）。這只代表這組案例，不代表擋得住所有攻擊。
+
+```bash
+python src/code/redteam/run_redteam.py after
 ```
 
 ## 測試

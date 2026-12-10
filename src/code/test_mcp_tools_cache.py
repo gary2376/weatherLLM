@@ -4,6 +4,8 @@ import asyncio
 import time
 from types import SimpleNamespace
 
+from mcp.types import CallToolResult, TextContent
+
 import mcp_tools
 import pytest
 
@@ -38,10 +40,15 @@ class ErrorResultSession:
     async def call_tool(self, name, kwargs):
         self.call_count += 1
         await asyncio.sleep(0.01)
-        return SimpleNamespace(
-            isError=True,
-            content=[SimpleNamespace(text="bad response from CWA")],
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text="bad response from CWA")],
         )
+
+
+class EmptyResultSession:
+    async def call_tool(self, name, kwargs):
+        return CallToolResult(content=[])
 
 
 def _make_tool(session):
@@ -76,7 +83,7 @@ def test_partial_mcp_entry_failure_closes_exit_stack(monkeypatch):
     stack = FakeExitStack()
     weather = mcp_tools.WeatherMCPTools("test-key")
     weather._stack = stack
-    monkeypatch.setattr(mcp_tools, "stdio_client", lambda _params: object())
+    monkeypatch.setattr(mcp_tools, "stdio_client", lambda _params, **_kwargs: object())
     monkeypatch.setattr(mcp_tools, "ClientSession", lambda *_args: object())
 
     with pytest.raises(RuntimeError, match="forced session startup failure"):
@@ -252,3 +259,9 @@ def test_same_api_key_still_shares_cache():
     asyncio.run(one.ainvoke({"county": "臺北市"}))
     asyncio.run(two.ainvoke({"county": "臺北市"}))
     assert session.call_count == 1
+
+
+def test_empty_result_means_no_active_data_not_failure():
+    mcp_tools._weather_cache.clear()
+    tool = _make_tool(EmptyResultSession())
+    assert "沒有符合條件的資料" in asyncio.run(tool.ainvoke({"county": "臺北市"}))

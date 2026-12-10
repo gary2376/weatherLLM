@@ -15,6 +15,7 @@ sys.path.insert(0, str(COLLECTOR_DIR))
 import bm25_util  # noqa: E402
 
 import hybrid_search
+from guards import sanitize_document
 import reranker_fn
 
 TOP_K_FINAL = 5
@@ -96,7 +97,8 @@ def format_context(docs: List[Document]) -> str:
     for d in docs:
         meta = d["metadata"]
         loc = "、".join(p for p in [meta.get("city"), meta.get("district")] if p)
-        lines.append(f"[{meta.get('type', '')}] {d['text']}（{loc}）")
+        kind = sanitize_document(meta.get("type") or "")
+        lines.append(f"[{kind}] {sanitize_document(d['text'])}（{sanitize_document(loc)}）")
     return "\n".join(lines)
 
 

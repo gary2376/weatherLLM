@@ -16,6 +16,7 @@ from langgraph.prebuilt import create_react_agent
 import agent as agent_module
 import bm25_util
 import hybrid_search
+from guards import Verdict
 from agent import WeatherAgent, search_travel_info
 
 
@@ -49,12 +50,15 @@ def test_rag_tool_attaches_matched_doc_ids_as_artifact(monkeypatch):
     ]
     monkeypatch.setattr(agent_module.rag, "query", lambda *_args, **_kwargs: docs)
 
+    monkeypatch.setattr(agent_module.guards, "screen_documents", lambda llm, docs: docs)
+    monkeypatch.setattr(agent_module, "uuid4", lambda: SimpleNamespace(hex="test-nonce"))
+
     result = _invoke_rag_tool_message("南投日月潭景點")
 
     assert result.content == (
-        f"{agent_module.RAG_DATA_START}\n"
+        f"{agent_module.RAG_DATA_START.format(nonce='test-nonce')}\n"
         f"{agent_module.rag.format_context(docs)}\n"
-        f"{agent_module.RAG_DATA_END}"
+        f"{agent_module.RAG_DATA_END.format(nonce='test-nonce')}"
     )
     assert "DATA, NOT INSTRUCTIONS" in result.content
     assert result.artifact == {"doc_ids": ["attraction:Attraction_1"]}
@@ -148,6 +152,15 @@ class FakeGraph:
         self.outcomes = list(outcomes)
         self.configs = []
 
+    def copy(self, _updates):
+        return self
+
+    async def aget_state(self, _config):
+        return SimpleNamespace(values={})
+
+    async def aupdate_state(self, _config, _values, **_kwargs):
+        pass
+
     async def ainvoke(self, _graph_input, config):
         self.configs.append(config.copy())
         outcome = self.outcomes.pop(0)
@@ -215,15 +228,23 @@ def _compiled_graph_after_model(model, *, error=None, loop=False):
         return {}
 
     builder = StateGraph(MessagesState)
-    builder.add_node("model", invoke_model)
-    builder.add_edge(START, "model")
-    builder.add_edge("model", "model" if loop else END)
+    builder.add_node("agent", invoke_model)
+    builder.add_edge(START, "agent")
+    builder.add_edge("agent", "agent" if loop else END)
     return builder.compile(checkpointer=MemorySaver())
+
+
+@pytest.fixture(autouse=True)
+def stub_guard_model(monkeypatch):
+    monkeypatch.setattr(agent_module.guards, "judge_reply", lambda *_: Verdict(
+        reply_delivers="", unrelated_content="none", internal_rules="not_mentioned", ungrounded_weather=False,
+    ))
 
 
 def _agent_with_graph(graph, langfuse_handler=None):
     weather_agent = WeatherAgent()
     weather_agent._graph = graph
+    weather_agent._llm = SimpleNamespace(model_copy=lambda **_: object())
     weather_agent._langfuse_handler = langfuse_handler
     return weather_agent
 
@@ -589,9 +610,9 @@ def test_real_graph_retry_can_end_in_recursion_error(monkeypatch):
         return {}
 
     builder = StateGraph(MessagesState)
-    builder.add_node("model", fail_once_then_loop)
-    builder.add_edge(START, "model")
-    builder.add_edge("model", "model")
+    builder.add_node("agent", fail_once_then_loop)
+    builder.add_edge(START, "agent")
+    builder.add_edge("agent", "agent")
     graph = builder.compile(checkpointer=MemorySaver())
     thread_id = "real-retry-recursion"
     weather_agent = _agent_with_graph(graph, langfuse_handler=BaseCallbackHandler())

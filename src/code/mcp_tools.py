@@ -13,6 +13,7 @@ MCP client框架，直接用`mcp` SDK本身寫stdio連線邏輯就好。
 import asyncio
 import hashlib
 import json
+import os
 import sys
 import threading
 import time
@@ -24,7 +25,9 @@ from typing import Any, Dict, List, Optional
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
-from pydantic import create_model
+from pydantic import StrictInt, create_model
+
+from guards import validate_args
 
 # cwa-mcp-server已經pip安裝進這個專案的venv，
 # 用venv自己的console script路徑當command，不额外依賴uvx。
@@ -40,6 +43,8 @@ WEATHER_CACHE_TTL_SECONDS = 45 * 60
 _weather_cache: Dict[tuple[str, str, str], tuple[str, float]] = {}
 _weather_cache_inflight: Dict[tuple[str, str, str], Future[str]] = {}
 _weather_cache_lock = threading.Lock()
+
+_DEVNULL = open(os.devnull, "w")
 
 _JSON_TYPE_MAP = {"string": str, "integer": int, "number": float, "boolean": bool}
 
@@ -66,6 +71,8 @@ def _schema_to_pydantic(tool_name: str, schema: Optional[Dict[str, Any]]):
     fields: Dict[str, Any] = {}
     for prop_name, prop_schema in properties.items():
         py_type = _JSON_TYPE_MAP.get(prop_schema.get("type"), str)
+        if prop_name == "limit":
+            py_type = StrictInt
         default = ... if prop_name in required else prop_schema.get("default")
         fields[prop_name] = (py_type, default)
     return create_model(f"{tool_name}_Args", **fields)
@@ -90,7 +97,11 @@ class WeatherMCPTools:
                 args=[],
                 env={"CWA_API_KEY": self._cwa_api_key},
             )
-            read_stream, write_stream = await self._stack.enter_async_context(stdio_client(params))
+            # 套件的 httpx log 會把含金鑰的完整網址印到 stderr，整個丟掉；
+            # 工具錯誤仍透過 MCP 回傳值拿得到。
+            read_stream, write_stream = await self._stack.enter_async_context(
+                stdio_client(params, errlog=_DEVNULL)
+            )
             session = await self._stack.enter_async_context(ClientSession(read_stream, write_stream))
             await session.initialize()
             self._session = session
@@ -113,6 +124,7 @@ class WeatherMCPTools:
 
         async def _acall(**kwargs) -> str:
             assert self._session is not None, "WeatherMCPTools必須用`async with`進入才能呼叫工具"
+            kwargs = validate_args(name, kwargs)
             cache_key = _weather_cache_key(name, kwargs, self._credential)
             now = time.monotonic()
 
@@ -140,8 +152,9 @@ class WeatherMCPTools:
                 for item in result.content:
                     text = getattr(item, "text", None)
                     parts.append(text if text is not None else str(item))
-                value = "\n".join(parts) if parts else "(無回傳內容)"
-                if getattr(result, "isError", False):
+                # 空清單是正常結果(例如該縣市目前沒有特報)，不是錯誤。
+                value = "\n".join(parts) or "查詢成功：目前沒有符合條件的資料（例如沒有生效中的特報）。"
+                if getattr(result, "is_error", False):  # MCP 2.x 欄位名是 is_error
                     raise RuntimeError(f"CWA MCP工具{name}回傳錯誤：{value}")
             except BaseException as exc:
                 with _weather_cache_lock:
