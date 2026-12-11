@@ -11,7 +11,7 @@
 
 ## 線上試用
 
-**[weatherllm-hpes8wsx4xalrwfvawbzgq.streamlit.app](https://weatherllm-hpes8wsx4xalrwfvawbzgq.streamlit.app/)**（Streamlit Community Cloud，免費方案閒置會休眠，第一次開啟可能要等一下）。
+**[weatherllm-easygo.streamlit.app](https://weatherllm-easygo.streamlit.app/)**（Streamlit Community Cloud，免費方案閒置會休眠，第一次開啟可能要等一下）。
 
 - 對話需要在側邊欄填入**你自己的 OpenAI API Key**（只保存在你目前的工作階段記憶體，不寫入磁碟）。
 - 想查**即時天氣**，可在側邊欄選填**氣象署 API 金鑰**（到[氣象資料開放平臺](https://opendata.cwa.gov.tw/)免費註冊取得）；有填就優先使用你的金鑰，沒填且展示站沒有預設金鑰時，只能詢問景點、住宿與餐廳。
