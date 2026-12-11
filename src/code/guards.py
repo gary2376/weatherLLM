@@ -4,6 +4,7 @@ import html
 import json
 import logging
 import re
+import textwrap
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -201,7 +202,18 @@ def _strip_links_once(text: str, *, allow_official: bool) -> str:
 
 
 def strip_untrusted_links(reply: str) -> str:
-    return _strip_links(reply, allow_official=True)
+    # The renderer knows syntax this parser does not ($$ math, ::: containers)
+    # that can end a code fence early, so links could survive parsing. Full-width
+    # characters turn both off; replies never need images, so no "![" gets out.
+    reply = re.sub(":{3,}", lambda m: "\uff1a" * len(m[0]), reply.replace("$", "\uff04"))
+    while True:
+        # st.markdown dedents and strips before rendering, which turns an indented
+        # "code block" back into live Markdown. Filter the text it will render.
+        cleaned = _strip_links(textwrap.dedent(reply).strip(), allow_official=True)
+        cleaned = re.sub(r"!+\[", "[", cleaned)
+        if cleaned == reply:
+            return cleaned
+        reply = cleaned
 
 
 def sanitize_document(text: str) -> str:
