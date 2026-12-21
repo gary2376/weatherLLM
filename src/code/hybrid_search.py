@@ -83,6 +83,26 @@ def detect_cities(query: str) -> Optional[List[str]]:
     return list(dict.fromkeys(matched)) or None
 
 
+# 類型過濾：只有縣市過濾時，「高雄素食餐廳」會回一堆飯店(2026-12-21評估發現)。
+# 只在query用詞明確時才過濾；同時提到多種就聯集，都沒提到就不過濾——寧可漏加
+# 過濾，也不要把正確答案擋掉。不收「美食」：景點和旅館的介紹常提到美食。不用單字「住」「飯」：會誤中「原住民」「飯店」。
+# 已知限制：這是硬排除，有附餐的旅館、描述裡提到小吃街的景點可能因此找不到。
+# 試過「只加分不排除」，「高雄素食餐廳」又回到多數是飯店，故維持硬過濾(使用者2026-12-21決定)。
+_TYPE_WORDS: Dict[str, Tuple[str, ...]] = {
+    "restaurant": ("餐廳", "小吃", "吃", "料理", "風味餐", "聚餐", "用餐",
+                   "海鮮", "素食", "蔬食", "下午茶"),
+    "lodging": ("住宿", "住哪", "住的", "一起住", "民宿", "飯店", "旅館", "酒店", "旅店", "商旅"),
+    "attraction": ("景點", "玩", "逛", "夜市", "老街", "步道", "瀑布", "展覽", "公園",
+                   "博物館", "觀光工廠"),
+}
+
+
+def detect_types(query: str) -> Optional[List[str]]:
+    """回傳query明確要找的資料類型清單，看不出來回傳None(不過濾)。"""
+    matched = [kind for kind, words in _TYPE_WORDS.items() if any(w in query for w in words)]
+    return matched or None
+
+
 _collection_lock = threading.Lock()
 
 
@@ -105,13 +125,23 @@ def _get_collection():
 _collection = None
 
 
-def _vector_search(query: str, k: int, allowed_cities: Optional[List[str]]) -> List[str]:
-    where = {"city": {"$in": allowed_cities}} if allowed_cities else None
+def _vector_search(
+    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None
+) -> List[str]:
+    clauses = [
+        {key: {"$in": values}}
+        for key, values in (("city", allowed_cities), ("type", allowed_types))
+        if values
+    ]
+    # chroma的where只接受單一條件，兩個以上要包$and
+    where = {"$and": clauses} if len(clauses) > 1 else (clauses[0] if clauses else None)
     res = _get_collection().query(query_texts=[query], n_results=k, where=where)
     return res["ids"][0]
 
 
-def _bm25_search(query: str, k: int, allowed_cities: Optional[List[str]]) -> List[str]:
+def _bm25_search(
+    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None
+) -> List[str]:
     idx = bm25_util.load()
     tokens = bm25_util.tokenize(query)
     if not tokens:
@@ -123,6 +153,8 @@ def _bm25_search(query: str, k: int, allowed_cities: Optional[List[str]]) -> Lis
     if allowed_cities:
         allowed = set(allowed_cities)
         candidates = [i for i in candidates if idx["metadatas"][i].get("city") in allowed]
+    if allowed_types:
+        candidates = [i for i in candidates if idx["metadatas"][i].get("type") in allowed_types]
     ranked = sorted(candidates, key=lambda i: scores[i], reverse=True)[:k]
     return [idx["ids"][i] for i in ranked]
 
@@ -139,11 +171,12 @@ def rrf_fuse(rankings: List[List[str]], k: int = RRF_K) -> List[str]:
 
 @lru_cache(maxsize=256)
 def search(query: str, top_k: int = TOP_K_EACH) -> Tuple[str, ...]:
-    """回傳RRF融合後的doc id清單（未rerank），最多top_k筆。query裡偵測到縣市名
-    會先用metadata過濾限定範圍再排名，見detect_cities()說明。"""
+    """回傳RRF融合後的doc id清單（未rerank），最多top_k筆。query裡偵測到縣市名或
+    資料類型會先用metadata過濾限定範圍再排名，見detect_cities()/detect_types()。"""
     allowed_cities = detect_cities(query)
-    vec_ids = _vector_search(query, TOP_K_EACH, allowed_cities)
-    bm25_ids = _bm25_search(query, TOP_K_EACH, allowed_cities)
+    allowed_types = detect_types(query)
+    vec_ids = _vector_search(query, TOP_K_EACH, allowed_cities, allowed_types)
+    bm25_ids = _bm25_search(query, TOP_K_EACH, allowed_cities, allowed_types)
     fused = rrf_fuse([vec_ids, bm25_ids])
     return tuple(fused[:top_k])
 

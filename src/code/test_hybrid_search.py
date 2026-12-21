@@ -1,6 +1,7 @@
 """ponytail自我檢查：RRF融合排序、縣市偵測這兩塊純邏輯對不對，不需要真正的
 BM25/Chroma資料跑得動。"""
-from hybrid_search import detect_cities, rrf_fuse
+import hybrid_search
+from hybrid_search import detect_cities, detect_types, rrf_fuse
 
 
 def test_rrf_fuse_prefers_doc_ranked_high_in_both():
@@ -68,6 +69,74 @@ def test_detect_cities_multi_city_query():
     assert set(matched) == {"臺北市", "臺南市"}
 
 
+def test_detect_types_single():
+    assert detect_types("高雄素食餐廳") == ["restaurant"]
+    assert detect_types("可以帶狗一起住的民宿") == ["lodging"]
+    assert detect_types("屏東哪裡可以玩水") == ["attraction"]
+
+
+def test_detect_types_multiple_is_union():
+    assert set(detect_types("老街附近的餐廳")) == {"restaurant", "attraction"}
+
+
+def test_detect_types_unclear_returns_none():
+    assert detect_types("苗栗採草莓") is None
+
+
+def test_detect_types_no_false_hit_on_substrings():
+    assert detect_types("原住民文化體驗") is None  # 「住」不算住宿
+    assert detect_types("礁溪溫泉飯店") == ["lodging"]  # 「飯」不算餐廳
+
+
+def test_search_passes_city_and_type_to_both_retrievers(monkeypatch):
+    seen = []
+    for name in ("_vector_search", "_bm25_search"):
+        monkeypatch.setattr(hybrid_search, name, lambda q, k, c, t, name=name: seen.append((name, c, t)) or [])
+    hybrid_search.search.__wrapped__("高雄素食餐廳")
+    assert seen == [
+        ("_vector_search", ["高雄市"], ["restaurant"]),
+        ("_bm25_search", ["高雄市"], ["restaurant"]),
+    ]
+
+
+def test_bm25_search_applies_city_and_type(monkeypatch):
+    metadatas = [
+        {"city": "高雄市", "type": "lodging"},
+        {"city": "臺南市", "type": "restaurant"},
+        {"city": "高雄市", "type": "restaurant"},
+    ]
+
+    class FakeBM25:
+        def get_scores(self, _tokens):
+            return [3.0, 2.0, 1.0]
+
+    index = {"bm25": FakeBM25(), "ids": ["a", "b", "c"], "metadatas": metadatas}
+    monkeypatch.setattr(hybrid_search.bm25_util, "load", lambda: index)
+    monkeypatch.setattr(hybrid_search.bm25_util, "tokenize", lambda q: [q])
+    assert hybrid_search._bm25_search("x", 5, ["高雄市"], ["restaurant"]) == ["c"]
+    assert hybrid_search._bm25_search("x", 5, None, None) == ["a", "b", "c"]
+    assert hybrid_search._bm25_search("x", 5, ["臺南市"], ["lodging"]) == []
+
+
+def test_vector_search_builds_where_clause(monkeypatch):
+    seen = []
+
+    class FakeCollection:
+        def query(self, **kwargs):
+            seen.append(kwargs["where"])
+            return {"ids": [[]]}
+
+    monkeypatch.setattr(hybrid_search, "_get_collection", FakeCollection)
+    hybrid_search._vector_search("x", 5, ["高雄市"], ["restaurant"])
+    hybrid_search._vector_search("x", 5, None, ["restaurant"])
+    hybrid_search._vector_search("x", 5, None, None)
+    assert seen == [
+        {"$and": [{"city": {"$in": ["高雄市"]}}, {"type": {"$in": ["restaurant"]}}]},
+        {"type": {"$in": ["restaurant"]}},
+        None,
+    ]
+
+
 if __name__ == "__main__":
     test_rrf_fuse_prefers_doc_ranked_high_in_both()
     test_rrf_fuse_exact_scores_no_ties()
@@ -80,4 +149,8 @@ if __name__ == "__main__":
     test_detect_cities_handles_tai_variant_character()
     test_detect_cities_known_alias()
     test_detect_cities_multi_city_query()
+    test_detect_types_single()
+    test_detect_types_multiple_is_union()
+    test_detect_types_unclear_returns_none()
+    test_detect_types_no_false_hit_on_substrings()
     print("ok")
