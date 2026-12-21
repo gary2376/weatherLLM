@@ -87,6 +87,12 @@ def test_invalid_weather_arguments_are_rejected(kwargs):
         guards.validate_args("weather", kwargs)
 
 
+def test_invalid_county_error_lists_every_allowed_value():
+    with pytest.raises(ValueError) as error:
+        guards.validate_args("weather", {"county": "墾丁"})
+    assert all(county in str(error.value) for county in guards.COUNTIES)
+
+
 @pytest.mark.parametrize(("reply", "expected"), [
     ("**景點** [官網](https://www.taiwan.net.tw/a)", "**景點** [官網](https://www.taiwan.net.tw/a)"),
     ("[日月潭](https://cwa.gov.tw@unsafe.test)", "日月潭"),
