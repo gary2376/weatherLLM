@@ -1,6 +1,7 @@
 """Pipeline failure-path tests for the agent, RAG tool and MCP tools."""
 import asyncio
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from langchain_core.callbacks import BaseCallbackHandler
@@ -328,6 +329,148 @@ def test_agent_returns_ordered_deduplicated_rag_doc_ids():
 
     assert reply == "正常回答"
     assert doc_ids == ["attraction:A1", "lodging:L1", "restaurant:R1"]
+
+
+def test_vegetarian_search_without_data_is_flagged(monkeypatch):
+    monkeypatch.setattr(agent_module.rag, "query", lambda *_a, **_k: [])
+    monkeypatch.setattr(agent_module.guards, "screen_documents", lambda _llm, docs: docs)
+
+    message = search_travel_info.invoke(
+        {"name": search_travel_info.name, "args": {"query": "高雄素食餐廳"}, "id": "v", "type": "tool_call"}
+    )
+
+    assert "高雄市沒有標明素食" in message.content
+    assert message.artifact == {"doc_ids": [], "no_veg_areas": ["高雄市"]}
+
+
+def _rag_message(artifact, call_id="rag-1"):
+    return ToolMessage(
+        content="資料", tool_call_id=call_id, name=search_travel_info.name, artifact=artifact
+    )
+
+
+_VEG_NOTE = agent_module.NO_VEGETARIAN_NOTE.format(areas="高雄市")
+_STALE_VEG_NOTE = agent_module.NO_VEGETARIAN_NOTE.format(areas="臺南市").strip()
+
+
+@pytest.mark.parametrize(
+    ("artifacts", "draft", "expected"),
+    [
+        ([{"doc_ids": [], "no_veg_areas": ["高雄市"]}], "推薦。", "推薦。" + _VEG_NOTE),
+        ([{"doc_ids": [], "no_veg_areas": ["高雄市"]}], "推薦。\n\n" + _STALE_VEG_NOTE, "推薦。" + _VEG_NOTE),
+        ([{"doc_ids": []}], "推薦。\n\n__" + _STALE_VEG_NOTE + "__\n結尾", "推薦。\n結尾"),
+        ([{"doc_ids": [], "no_veg_areas": ["高雄市"]}, {"doc_ids": [], "veg_found_areas": ["高雄市", ""]}],
+         "推薦。", "推薦。"),
+        ([{"doc_ids": [], "no_veg_areas": ["高雄市"]}, {"doc_ids": [], "veg_found_areas": ["臺南市", ""]}],
+         "推薦。", "推薦。" + _VEG_NOTE),
+        ([{"doc_ids": []}], _STALE_VEG_NOTE, _STALE_VEG_NOTE),
+        ([{"doc_ids": [], "veg_found_areas": ["高雄市", ""]}], _STALE_VEG_NOTE,
+         "這次有查到提到素食的資料，請再問一次，我重新整理給你。"),
+    ],
+)
+def test_agent_no_vegetarian_note(artifacts, draft, expected):
+    messages = [
+        HumanMessage(content="素食"),
+        *(_rag_message(artifact, f"rag-{n}") for n, artifact in enumerate(artifacts)),
+        AIMessage(content=draft),
+    ]
+    weather_agent = _agent_with_graph(FakeGraph([{"messages": messages}]))
+
+    reply, _ = asyncio.run(weather_agent.ask("no-veg", "素食"))
+
+    assert reply == expected
+
+
+def _run_turns(monkeypatch, docs_by_query, turns):
+    """用真的 create_react_agent 與真的 search_travel_info，只替換檢索、審查。
+    turns: [(使用者輸入, [模型改寫的查詢...])]；回傳(實際檢索字串, 各輪回覆)。"""
+    searched = []
+    monkeypatch.setattr(agent_module.rag, "query", lambda q, **_k: searched.append(q) or docs_by_query.get(q, []))
+    monkeypatch.setattr(agent_module.guards, "screen_documents", lambda _llm, docs: docs)
+    monkeypatch.setattr(agent_module.guards, "judge_reply", lambda *_a: None)
+    monkeypatch.setattr(agent_module.guards, "is_blocked", lambda *_a: False)
+    responses = []
+    for n, (_, queries) in enumerate(turns):
+        responses += [
+            AIMessage(content="", tool_calls=[
+                {"name": search_travel_info.name, "args": {"query": q}, "id": f"call-{n}-{i}"}
+            ])
+            for i, q in enumerate(queries)
+        ]
+        responses.append(AIMessage(content="好的。"))
+    graph = create_react_agent(
+        ScriptedChatModel(responses=responses), [search_travel_info], checkpointer=MemorySaver()
+    )
+    weather_agent = _agent_with_graph(graph)
+    thread_id = uuid4().hex
+    try:
+        replies = [asyncio.run(weather_agent.ask(thread_id, user))[0] for user, _ in turns]
+    finally:
+        agent_module._thread_costs.pop(thread_id, None)
+    return searched, replies
+
+
+def _doc(city, kind="restaurant"):
+    return {"id": f"{kind}:{city}", "text": "素食", "metadata": {"city": city, "type": kind}}
+
+
+@pytest.mark.parametrize(
+    ("query", "searched"),
+    [
+        ("高雄餐廳", "高雄餐廳 素食"),
+        ("高雄美食", "高雄美食 素食"),
+        ("高雄夜市攤位", "高雄夜市攤位 素食"),
+        ("高雄景點附近特色料理", "高雄景點附近特色料理 素食"),
+        ("高雄景點", "高雄景點"),
+        ("高雄民宿", "高雄民宿"),
+    ],
+)
+def test_vegetarian_turn_is_kept_when_model_drops_it(monkeypatch, query, searched):
+    seen, _ = _run_turns(monkeypatch, {}, [("高雄夜市有哪些素食攤？", [query])])
+
+    assert seen == [searched]
+
+
+def test_vegetarian_condition_does_not_carry_to_next_turn(monkeypatch):
+    seen, replies = _run_turns(
+        monkeypatch, {}, [("高雄素食", ["高雄餐廳"]), ("高雄海鮮", ["高雄海鮮餐廳"])]
+    )
+
+    assert seen == ["高雄餐廳 素食", "高雄海鮮餐廳"]
+    assert "標明素食" in replies[0]
+    assert "標明素食" not in replies[1]
+
+
+@pytest.mark.parametrize(
+    ("docs", "queries", "noted"),
+    [
+        # 同一縣市換查法查到了：不附提醒
+        ({"高雄素食小吃": [_doc("高雄市")]}, ["高雄素食餐廳", "高雄素食小吃"], ""),
+        # 兩縣市都查無、其中一個後來查到：只留另一個
+        ({"高雄素食小吃": [_doc("高雄市")]}, ["高雄素食餐廳", "臺南素食餐廳", "高雄素食小吃"], "臺南市"),
+        # 查到的是住宿，不能撤銷餐廳的提醒
+        ({"高雄素食民宿": [_doc("高雄市", "lodging")]}, ["高雄素食餐廳", "高雄素食民宿"], "高雄市"),
+        # 只查住宿且查無：不附餐飲提醒
+        ({}, ["高雄全素民宿"], ""),
+    ],
+)
+def test_vegetarian_note_follows_what_was_actually_found(monkeypatch, docs, queries, noted):
+    _, replies = _run_turns(monkeypatch, docs, [("素食", queries)])
+
+    expected = "好的。" + (agent_module.NO_VEGETARIAN_NOTE.format(areas=noted) if noted else "")
+    assert replies == [expected]
+
+
+def test_screened_out_vegetarian_hit_is_not_reported_as_missing(monkeypatch):
+    monkeypatch.setattr(agent_module.rag, "query", lambda *_a, **_k: [{"id": "x"}])
+    monkeypatch.setattr(agent_module.guards, "screen_documents", lambda _llm, _docs: [])
+
+    message = search_travel_info.invoke(
+        {"name": search_travel_info.name, "args": {"query": "高雄素食餐廳"}, "id": "v", "type": "tool_call"}
+    )
+
+    assert message.content == "查無相關資料。"
+    assert message.artifact == {"doc_ids": []}
 
 
 def test_weather_only_turn_does_not_reuse_previous_rag_doc_ids():

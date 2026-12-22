@@ -91,11 +91,11 @@ def test_detect_types_no_false_hit_on_substrings():
 def test_search_passes_city_and_type_to_both_retrievers(monkeypatch):
     seen = []
     for name in ("_vector_search", "_bm25_search"):
-        monkeypatch.setattr(hybrid_search, name, lambda q, k, c, t, name=name: seen.append((name, c, t)) or [])
+        monkeypatch.setattr(hybrid_search, name, lambda q, k, c, t, v, name=name: seen.append((name, c, t, v)) or [])
     hybrid_search.search.__wrapped__("高雄素食餐廳")
     assert seen == [
-        ("_vector_search", ["高雄市"], ["restaurant"]),
-        ("_bm25_search", ["高雄市"], ["restaurant"]),
+        ("_vector_search", ["高雄市"], ["restaurant"], True),
+        ("_bm25_search", ["高雄市"], ["restaurant"], True),
     ]
 
 
@@ -135,6 +135,36 @@ def test_vector_search_builds_where_clause(monkeypatch):
         {"type": {"$in": ["restaurant"]}},
         None,
     ]
+
+
+def test_vegetarian_query_keeps_only_docs_mentioning_it(monkeypatch):
+    assert hybrid_search.wants_vegetarian("高雄有什麼蔬食餐廳")
+    assert not hybrid_search.wants_vegetarian("樸素的民宿")
+    for word in ("素食", "蔬食", "吃素", "全素", "純素", "素菜", "素料理", "素齋", "蛋奶素", "奶蛋素"):
+        assert hybrid_search.wants_vegetarian(f"高雄{word}"), word
+
+    class FakeBM25:
+        def get_scores(self, _tokens):
+            return [2.0, 1.0]
+
+    index = {"bm25": FakeBM25(), "ids": ["bbq", "veg"], "metadatas": [{}, {}],
+             "texts": ["石板烤肉與有機蔬菜", "中式料理、素食飲食"]}
+    monkeypatch.setattr(hybrid_search.bm25_util, "load", lambda: index)
+    monkeypatch.setattr(hybrid_search.bm25_util, "tokenize", lambda q: [q])
+    assert hybrid_search._bm25_search("x", 5, None, None, True) == ["veg"]
+
+    seen = []
+
+    class FakeCollection:
+        def query(self, **kwargs):
+            seen.append(kwargs["where_document"])
+            return {"ids": [[]]}
+
+    monkeypatch.setattr(hybrid_search, "_get_collection", FakeCollection)
+    hybrid_search._vector_search("x", 5, None, None, True)
+    hybrid_search._vector_search("x", 5, None, None)
+    assert {"$contains": "素食"} in seen[0]["$or"]
+    assert seen[1] is None
 
 
 if __name__ == "__main__":
