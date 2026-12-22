@@ -103,6 +103,16 @@ def detect_types(query: str) -> Optional[List[str]]:
     return matched or None
 
 
+# 素食：向量與BM25都分不出「有沒有供應素食」，問高雄素食餐廳會拿到烤肉店(2026-12-22展示站實測)。
+# 問到素食時只留內文寫到這些詞的資料；一筆都沒有就回空，由agent告訴使用者查不到。
+# ponytail: 純關鍵字，「內文寫到素食」不等於全素店，「不吃素」也會命中；資料有結構化葷素欄位才能更準。
+VEG_WORDS = ("素食", "蔬食", "吃素", "全素", "純素", "素菜", "素料理", "素齋", "蛋奶素", "奶蛋素")
+
+
+def wants_vegetarian(text: str) -> bool:
+    return any(w in text for w in VEG_WORDS)
+
+
 _collection_lock = threading.Lock()
 
 
@@ -126,7 +136,8 @@ _collection = None
 
 
 def _vector_search(
-    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None
+    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None,
+    veg_only: bool = False,
 ) -> List[str]:
     clauses = [
         {key: {"$in": values}}
@@ -135,12 +146,14 @@ def _vector_search(
     ]
     # chroma的where只接受單一條件，兩個以上要包$and
     where = {"$and": clauses} if len(clauses) > 1 else (clauses[0] if clauses else None)
-    res = _get_collection().query(query_texts=[query], n_results=k, where=where)
+    where_document = {"$or": [{"$contains": w} for w in VEG_WORDS]} if veg_only else None
+    res = _get_collection().query(query_texts=[query], n_results=k, where=where, where_document=where_document)
     return res["ids"][0]
 
 
 def _bm25_search(
-    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None
+    query: str, k: int, allowed_cities: Optional[List[str]], allowed_types: Optional[List[str]] = None,
+    veg_only: bool = False,
 ) -> List[str]:
     idx = bm25_util.load()
     tokens = bm25_util.tokenize(query)
@@ -155,6 +168,8 @@ def _bm25_search(
         candidates = [i for i in candidates if idx["metadatas"][i].get("city") in allowed]
     if allowed_types:
         candidates = [i for i in candidates if idx["metadatas"][i].get("type") in allowed_types]
+    if veg_only:
+        candidates = [i for i in candidates if wants_vegetarian(idx["texts"][i])]
     ranked = sorted(candidates, key=lambda i: scores[i], reverse=True)[:k]
     return [idx["ids"][i] for i in ranked]
 
@@ -175,8 +190,9 @@ def search(query: str, top_k: int = TOP_K_EACH) -> Tuple[str, ...]:
     資料類型會先用metadata過濾限定範圍再排名，見detect_cities()/detect_types()。"""
     allowed_cities = detect_cities(query)
     allowed_types = detect_types(query)
-    vec_ids = _vector_search(query, TOP_K_EACH, allowed_cities, allowed_types)
-    bm25_ids = _bm25_search(query, TOP_K_EACH, allowed_cities, allowed_types)
+    veg_only = wants_vegetarian(query)
+    vec_ids = _vector_search(query, TOP_K_EACH, allowed_cities, allowed_types, veg_only)
+    bm25_ids = _bm25_search(query, TOP_K_EACH, allowed_cities, allowed_types, veg_only)
     fused = rrf_fuse([vec_ids, bm25_ids])
     return tuple(fused[:top_k])
 
