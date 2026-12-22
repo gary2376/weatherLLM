@@ -549,6 +549,51 @@ def test_real_react_graph_callback_accumulates_all_model_calls():
     assert handler.cost_usd == pytest.approx(expected_cost)
 
 
+_OLD_NOTE = agent_module.COUNTY_WEATHER_NOTE.format(counties="嘉義縣")
+
+
+@pytest.mark.parametrize(("status", "noted"), [("success", True), ("error", False)])
+@pytest.mark.parametrize(("copied", "kept"), [
+    ("", ""),
+    (_OLD_NOTE, ""),  # 模型照抄上一輪的附註
+    (f"\n\n**{_OLD_NOTE.strip()}**", ""),
+    (f"{_OLD_NOTE}山路今天封閉。", "山路今天封閉。"),  # 同一行的其他內容要留著
+])
+def test_weather_reply_says_which_county_the_data_covers(status, noted, copied, kept):
+    call = {"name": "get_weather_forecast", "args": {"county": "屏東縣"}, "id": "w"}
+    messages = [
+        HumanMessage(content="墾丁明天天氣"),
+        AIMessage(content="", tool_calls=[call]),
+        ToolMessage(content="晴", name=call["name"], tool_call_id="w", status=status),
+        AIMessage(content="明天晴" + copied),
+    ]
+    weather_agent = _agent_with_graph(FakeGraph([{"messages": messages}]))
+    weather_agent._weather_tool_names = {call["name"]}
+    reply, _doc_ids = asyncio.run(weather_agent.ask(f"county-note-{status}-{len(copied)}-{len(kept)}", "墾丁明天天氣"))
+    expected = agent_module.COUNTY_WEATHER_NOTE.format(counties="屏東縣") if noted else ""
+    assert reply == "明天晴" + kept + expected
+    assert reply.count("※") == int(noted)
+    assert ("屏東縣整體" in reply) is noted
+    assert "嘉義縣" not in reply
+
+
+def test_react_agent_out_of_steps_returns_clean_aborted_message():
+    # 用真的 create_react_agent：LangGraph 改了那句英文的話，這個測試會失敗。
+    model = ScriptedChatModel(responses=[
+        AIMessage(content="", tool_calls=[
+            {"name": _echo_for_integration_test.name, "args": {"text": "x"}, "id": f"call-{i}"},
+        ])
+        for i in range(agent_module.RECURSION_LIMIT)
+    ])
+    graph = create_react_agent(model, [_echo_for_integration_test], checkpointer=MemorySaver())
+    thread_id = "react-out-of-steps"
+    try:
+        reply, doc_ids = asyncio.run(_agent_with_graph(graph).ask(thread_id, "一直叫工具"))
+        assert (reply, doc_ids) == (agent_module.RECURSION_LIMIT_MESSAGE, [])
+    finally:
+        agent_module._thread_costs.pop(thread_id, None)
+
+
 def test_real_graph_recursion_after_model_cost_is_recorded(monkeypatch):
     usage = {"input_tokens": 80, "output_tokens": 8, "total_tokens": 88}
     model = ScriptedChatModel(

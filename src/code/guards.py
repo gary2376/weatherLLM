@@ -17,10 +17,11 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 MAX_INPUT_CHARS = 500
 SCREENED_DOCS = Path(__file__).with_name("screened_docs.txt")
-COUNTIES = frozenset("""
+COUNTY_NAMES = tuple("""
 臺北市 新北市 桃園市 臺中市 臺南市 高雄市 基隆市 新竹市 新竹縣 苗栗縣
 彰化縣 南投縣 雲林縣 嘉義市 嘉義縣 屏東縣 宜蘭縣 花蓮縣 臺東縣 澎湖縣 金門縣 連江縣
 """.split())
+COUNTIES = frozenset(COUNTY_NAMES)
 logger = logging.getLogger(__name__)
 
 
@@ -37,7 +38,8 @@ def validate_args(tool_name: str, kwargs: dict) -> dict:
         if isinstance(county, str):
             county = county.strip().replace("台", "臺")
         if not isinstance(county, str) or county not in COUNTIES:
-            raise ValueError(f"{tool_name} 需要臺灣 22 縣市之一的完整名稱")
+            # 模型看到這段錯誤後會重填；不列出可用值它只能猜(實測猜到步數用完)。
+            raise ValueError(f"{tool_name} 需要臺灣 22 縣市之一的完整名稱，只能填：{'、'.join(COUNTY_NAMES)}")
         args["county"] = county
     if "limit" in args:
         limit = args["limit"]

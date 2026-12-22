@@ -7,6 +7,7 @@ cwa-mcp-server的4個天氣工具(`mcp_tools.py`)。
         reply2, doc_ids2 = await agent.ask(thread_id, "附近有推薦餐廳嗎")  # 同thread_id接續對話
 """
 import os
+import re
 import sys
 import asyncio
 import logging
@@ -71,6 +72,15 @@ RAG_FAILURE_MESSAGE = "旅遊資料庫暫時無法查詢，為避免提供未經
 AGENT_FAILURE_MESSAGE = "系統暫時無法完成查詢，請稍後再試。"
 GUARD_REFUSAL_MESSAGE = "我只能提供臺灣旅遊與有資料支持的天氣資訊。請換個問題再試。"
 RECURSION_LIMIT_MESSAGE = "（已達推理步驟安全上限，為避免無限循環已停止回應。）"
+# create_react_agent 步數不夠時不丟 GraphRecursionError，而是回這句英文當作模型回覆。
+LANGGRAPH_OUT_OF_STEPS = "Sorry, need more steps to process this request."
+# 氣象署的預報與特報只到縣市；問阿里山、墾丁時要讓使用者知道。寫在提示詞裡模型不照做。
+COUNTY_WEATHER_TOOLS = ("get_weather_forecast", "get_weather_warning")
+COUNTY_WEATHER_NOTE = "\n\n※ 天氣資料是{counties}整體的預報與特報，個別鄉鎮、景點或山區的實際天氣可能不同。"
+# 附註會跟回覆一起存進歷史，模型下一輪可能照抄；附加前先拿掉，避免重複或留下過期的縣市。
+# 只比對完整的附註句(含成對的粗體／斜體符號)，同一行的其他內容要留著。
+_NOTE_HEAD, _NOTE_TAIL = map(re.escape, COUNTY_WEATHER_NOTE.strip().split("{counties}"))
+_COPIED_WEATHER_NOTE = re.compile(rf"\s*(\*\*|\*|_|){_NOTE_HEAD}[^\n。]*?{_NOTE_TAIL}\1")
 
 
 @tool(response_format="content_and_artifact")
@@ -303,6 +313,9 @@ class WeatherAgent:
             last = messages[-1]
             if not isinstance(last, AIMessage) or not isinstance(last.content, str) or last.tool_calls:
                 raise ValueError("Agent 未回傳完整的文字訊息")
+            if last.content == LANGGRAPH_OUT_OF_STEPS:
+                logger.warning("LangGraph步數用完(recursion_limit=%d)。", RECURSION_LIMIT)
+                return RECURSION_LIMIT_MESSAGE, []
 
             try:
                 reply, doc_ids, refused = await self._review(guard_llm, user_input, current_turn, last.content)
@@ -327,7 +340,13 @@ class WeatherAgent:
     async def _review(self, llm, user_input, messages, reply):
         doc_ids = {}
         used_weather_tool = False
+        asked_counties, weather_counties = {}, {}
         for message in messages:
+            if isinstance(message, AIMessage):
+                asked_counties.update(
+                    (call["id"], str(call["args"].get("county", "")).strip().replace("台", "臺"))
+                    for call in message.tool_calls if call["name"] in COUNTY_WEATHER_TOOLS
+                )
             if not isinstance(message, ToolMessage):
                 continue
             if (
@@ -336,6 +355,8 @@ class WeatherAgent:
                 and message.content
             ):
                 used_weather_tool = True
+                if county := asked_counties.get(message.tool_call_id):
+                    weather_counties[county] = None
             if message.name != search_travel_info.name:
                 continue
             if str(message.content).startswith(RAG_TOOL_ERROR_PREFIX):
@@ -358,6 +379,9 @@ class WeatherAgent:
             raise
         if guards.is_blocked(verdict, reply, used_weather_tool):
             return GUARD_REFUSAL_MESSAGE, [], True
+        filtered = _COPIED_WEATHER_NOTE.sub("", filtered)
+        if weather_counties:
+            filtered += COUNTY_WEATHER_NOTE.format(counties="、".join(weather_counties))
         return filtered, list(doc_ids), False
 
     def cost_so_far(self, thread_id: str) -> float:
